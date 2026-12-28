@@ -64,9 +64,9 @@
 //! println!("Reject model: {}", result.reject_model(0.05));
 //! ```
 
+use greeners::linalg::LinalgInverse as _;
 use greeners::{CovarianceType, GreenersError, OLS};
 use ndarray::{Array1, Array2};
-use greeners::linalg::LinalgInverse as _;
 use std::collections::HashMap;
 
 /// Result of GRS (Gibbons, Ross & Shanken) test

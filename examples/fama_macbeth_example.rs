@@ -203,7 +203,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         println!(
             "{:<20} {:>12.4} {:>12.4} {:>12.4} {:>12.4} {:>12.4} {:>12.4}",
-            &portfolio_names[p],
+            portfolio_names[p],
             true_beta[0],
             est_beta[0],
             true_beta[1],
