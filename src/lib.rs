@@ -11,12 +11,12 @@
 //! - **Fama-French 5 Factor**: FF3 + profitability (RMW) and investment (CMA) factors
 //! - **Fama-French 6 Factor**: FF5 + momentum factor (UMD)
 //! - **APT** (Arbitrage Pricing Theory): Generic multi-factor model with N factors
+//! - **Markowitz Mean-Variance**: minimum-variance, maximum-Sharpe, target-return and efficient frontier optimization with box constraints
 //!
 //! ## Roadmap
 //!
 //! - Value-at-Risk (VaR)
 //! - Conditional VaR (CVaR)
-//! - Portfolio Optimization
 //! - Black-Litterman Model
 //!
 //! ## Basic Example
@@ -58,6 +58,7 @@ pub mod fama_macbeth;
 pub mod grs_test;
 pub mod hj_distance;
 pub mod ivol_tracking_multi;
+pub mod markowitz;
 pub mod oos_performance;
 pub mod residual_correlation;
 pub mod residual_diagnostics;
@@ -75,6 +76,7 @@ pub use fama_macbeth::{FamaMacBeth, FamaMacBethResult};
 pub use grs_test::GRSTest;
 pub use hj_distance::HJDistance;
 pub use ivol_tracking_multi::{IVOLTrackingAsset, IVOLTrackingMulti, IVOLTrackingRow};
+pub use markowitz::{Markowitz, MarkowitzResult, PortfolioConstraints};
 pub use oos_performance::{
     OOSPerformance, OOSPerformanceAsset, OOSPerformanceRow, OOSSummaryStats,
 };

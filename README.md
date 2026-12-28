@@ -46,6 +46,16 @@ A high-performance Rust library for asset pricing and financial analysis, built 
   * Controls for factor sampling variability
   * Standard test for model evaluation
 
+### Portfolio Optimization (Markowitz)
+
+* **Mean-Variance Optimization**: long-only and general box/budget constraints
+  * **Global Minimum-Variance Portfolio**
+  * **Maximum Sharpe Ratio (Tangency) Portfolio**
+  * **Target-Return Minimum-Variance Portfolio**
+  * **Efficient Frontier**
+  * Active-set solver for convex quadratic programs with budget, target-return and box constraints
+  * Sample mean/covariance estimation from a returns matrix with configurable annualization
+
 ### Model Diagnostics
 
 * **Residual Diagnostics**: Comprehensive suite of 8 diagnostic tests to validate regression assumptions
@@ -162,6 +172,39 @@ let result = CAPM::fit(
 println!("Beta: {:.4}", result.beta);
 println!("Alpha: {:.4}", result.alpha);
 println!("R²: {:.4}", result.r_squared);
+```
+
+### Markowitz Portfolio Optimization Example
+
+```rust
+use frenchrs::{Markowitz, PortfolioConstraints};
+use ndarray::{array, Array2};
+
+// Expected returns per period and covariance matrix in the same units
+let mu = array![0.05, 0.09, 0.14];
+let cov = Array2::from_shape_vec((3, 3), vec![
+    0.040, 0.015, 0.010,
+    0.015, 0.0625, 0.020,
+    0.010, 0.020, 0.090,
+]).unwrap();
+
+// Global minimum-variance and maximum-Sharpe portfolios (long-only)
+let min_var = Markowitz::min_variance(&cov).unwrap();
+let tangency = Markowitz::max_sharpe(&mu, &cov, 0.02).unwrap();
+
+// Minimum-variance portfolio at a specific target return
+let target = Markowitz::target_return(&mu, &cov, 0.08, 0.02).unwrap();
+
+// Efficient frontier with 20 points
+let frontier = Markowitz::efficient_frontier(&mu, &cov, 0.02, 20).unwrap();
+
+// Per-asset 40% cap
+let constraints = PortfolioConstraints::with_caps(3, 0.40).unwrap();
+let capped = Markowitz::max_sharpe_with_constraints(&mu, &cov, 0.02, &constraints).unwrap();
+assert!(capped.is_feasible(&constraints, 1e-8));
+
+// Estimate annualized moments from a T x N returns matrix (rows = dates)
+// let (mu_est, cov_est) = Markowitz::sample_mean_covariance(&returns, 252.0).unwrap();
 ```
 
 ### APT (Arbitrage Pricing Theory) Example
@@ -463,10 +506,11 @@ Implemented:
 * ✅ Residual correlation analysis (multi-asset)
 * ✅ Rolling betas with stability analysis (multi-asset)
 * ✅ Out-of-sample performance evaluation
+* ✅ Markowitz mean-variance portfolio optimization (min variance, max Sharpe, target return, efficient frontier, box constraints)
 
 Planned:
 * [ ] Value-at-Risk (VaR) and Conditional VaR (CVaR)
-* [ ] Portfolio Optimization (Markowitz, Black-Litterman)
+* [ ] Black-Litterman Model
 * [ ] Python Bindings (PyO3)
 * [ ] Support for irregular time series
 * [ ] Additional cross-sectional tests
@@ -485,6 +529,7 @@ Planned:
 8. **Hansen, L. P., & Jagannathan, R.** (1997). "Assessing Specification Errors in Stochastic Discount Factor Models". *Journal of Finance*.
 9. **Fama, E. F., & French, K. R.** (2015). "A Five-Factor Asset Pricing Model". *Journal of Financial Economics*.
 10. **Campbell, J. Y., & Thompson, S. B.** (2008). "Predicting Excess Stock Returns Out of Sample". *Journal of Financial Economics*.
+11. **Markowitz, H.** (1952). "Portfolio Selection". *The Journal of Finance*.
 
 ---
 
