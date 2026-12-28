@@ -1,5 +1,5 @@
 use frenchrs::{Markowitz, PortfolioConstraints};
-use ndarray::{array, Array2};
+use ndarray::{array, Array1, Array2};
 
 fn diag_cov(values: &[f64]) -> Array2<f64> {
     let n = values.len();
@@ -335,4 +335,71 @@ fn test_correlated_random_problem_and_frontier_consistency() {
         .map(|p| p.sharpe_ratio.unwrap())
         .fold(f64::NEG_INFINITY, f64::max);
     assert!(capped.sharpe_ratio.unwrap() >= capped_best - 1e-4);
+}
+
+#[test]
+fn test_cardinality_pruning_heuristic() {
+    let cov = diag_cov(&[1.0, 4.0, 9.0, 16.0]);
+    let weights = array![0.4, 0.3, 0.2, 0.1];
+
+    let full = Markowitz::prune_by_tracking_error(&weights, &cov, 4, 0.0).unwrap();
+    assert_eq!(full.n_positions, 4);
+    assert!(full.meets_target);
+    assert!(!full.used_fallback);
+    assert!(full.tracking_error.abs() < 1e-10);
+    assert!(full.is_feasible_weights());
+
+    let pruned = Markowitz::prune_by_tracking_error(&weights, &cov, 2, 1.2).unwrap();
+    assert!(pruned.n_positions <= 2);
+    assert!(pruned.n_positions >= 1);
+    assert!(pruned.meets_target);
+    assert!((pruned.weights.sum() - 1.0).abs() < 1e-10);
+    assert!(pruned.weights.iter().all(|&w| w >= 0.0));
+    assert_eq!(
+        pruned.weights.iter().filter(|&&w| w > 0.0).count(),
+        pruned.n_positions
+    );
+
+    let fallback = Markowitz::prune_by_tracking_error(&weights, &cov, 1, 0.0).unwrap();
+    assert_eq!(fallback.n_positions, 1);
+    assert!(fallback.used_fallback);
+    assert!(!fallback.meets_target);
+    assert!(fallback.tracking_error > 0.0);
+    assert!((fallback.weights[0] - 1.0).abs() < 1e-10);
+}
+
+#[test]
+fn test_cardinality_pruning_top_k_fallback_and_validation() {
+    // Every weight is below the ladder after 0.10, so top-k fallback is needed.
+    let cov = diag_cov(&[1.0; 10]);
+    let weights = Array1::from_elem(10, 0.1);
+    let result = Markowitz::prune_by_tracking_error(&weights, &cov, 1, 0.0).unwrap();
+    assert_eq!(result.n_positions, 1);
+    assert!(result.used_fallback);
+    assert!(!result.meets_target);
+    assert!((result.weights.sum() - 1.0).abs() < 1e-10);
+
+    let cov4 = diag_cov(&[1.0, 4.0, 9.0, 16.0]);
+    let weights4 = array![0.4, 0.3, 0.2, 0.1];
+    assert!(Markowitz::prune_by_tracking_error(&weights4, &cov4, 0, 0.5).is_err());
+    assert!(Markowitz::prune_by_tracking_error(&weights4, &cov4, 2, -0.1).is_err());
+    assert!(Markowitz::prune_by_tracking_error(&array![0.5], &cov4, 2, 0.1).is_err());
+    assert!(
+        Markowitz::prune_by_tracking_error(&array![-0.1, -0.2, 0.0, 0.0], &cov4, 2, 0.1).is_err()
+    );
+    assert!(
+        Markowitz::prune_by_tracking_error(&array![0.4, 0.3, 0.2, f64::NAN], &cov4, 2, 0.1)
+            .is_err()
+    );
+}
+
+trait CardinalityWeightsCheck {
+    fn is_feasible_weights(&self) -> bool;
+}
+impl CardinalityWeightsCheck for frenchrs::CardinalityPruningResult {
+    fn is_feasible_weights(&self) -> bool {
+        (self.weights.sum() - 1.0).abs() < 1e-10
+            && self.weights.iter().all(|&w| w >= 0.0)
+            && self.weights.iter().filter(|&&w| w > 0.0).count() == self.n_positions
+    }
 }

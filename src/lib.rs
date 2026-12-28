@@ -12,6 +12,7 @@
 //! - **Fama-French 6 Factor**: FF5 + momentum factor (UMD)
 //! - **APT** (Arbitrage Pricing Theory): Generic multi-factor model with N factors
 //! - **Markowitz Mean-Variance**: minimum-variance, maximum-Sharpe, target-return and efficient frontier optimization with box constraints
+//! - **Portfolio Risk**: annualized return/volatility, Sharpe, historical VaR/CVaR, max drawdown, risk contributions and heuristic tracking-error cardinality pruning
 //!
 //! ## Roadmap
 //!
@@ -60,6 +61,7 @@ pub mod hj_distance;
 pub mod ivol_tracking_multi;
 pub mod markowitz;
 pub mod oos_performance;
+pub mod portfolio_risk;
 pub mod residual_correlation;
 pub mod residual_diagnostics;
 pub mod risk_metrics;
@@ -76,10 +78,11 @@ pub use fama_macbeth::{FamaMacBeth, FamaMacBethResult};
 pub use grs_test::GRSTest;
 pub use hj_distance::HJDistance;
 pub use ivol_tracking_multi::{IVOLTrackingAsset, IVOLTrackingMulti, IVOLTrackingRow};
-pub use markowitz::{Markowitz, MarkowitzResult, PortfolioConstraints};
+pub use markowitz::{CardinalityPruningResult, Markowitz, MarkowitzResult, PortfolioConstraints};
 pub use oos_performance::{
     OOSPerformance, OOSPerformanceAsset, OOSPerformanceRow, OOSSummaryStats,
 };
+pub use portfolio_risk::{PortfolioRisk, PortfolioRiskResult};
 pub use residual_correlation::{ResidualCorrSummary, ResidualCorrelation};
 pub use residual_diagnostics::{AssetDiagnostics, ResidualDiagnostics};
 pub use risk_metrics::{IVOLAnalysis, TrackingErrorAnalysis};

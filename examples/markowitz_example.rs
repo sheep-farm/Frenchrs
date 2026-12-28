@@ -1,4 +1,4 @@
-use frenchrs::{Markowitz, PortfolioConstraints};
+use frenchrs::{Markowitz, PortfolioConstraints, PortfolioRisk};
 use ndarray::{array, Array2};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -48,6 +48,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             point.sharpe_ratio.unwrap_or(f64::NAN)
         );
     }
+
+    // Portfolio risk metrics and covariance risk contributions
+    let port_returns = array![0.01, -0.02, 0.015, -0.005, 0.02, -0.01, 0.012, 0.004];
+    let risk = PortfolioRisk::from_returns(&port_returns, rf, 252.0, 0.95)?;
+    println!("\n{risk}");
+    let contributions = PortfolioRisk::risk_contributions(&tangency.weights, &cov)?;
+    println!(
+        "Risk contributions of the max-Sharpe portfolio: {:?}",
+        contributions.to_vec()
+    );
+
+    // Heuristic cardinality pruning by tracking error
+    let pruned = Markowitz::prune_by_tracking_error(&tangency.weights, &cov, 2, 0.05)?;
+    println!("\n{pruned}");
 
     // Estimate annualized moments from a returns matrix (rows = dates, columns = assets)
     let returns = array![

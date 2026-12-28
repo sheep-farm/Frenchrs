@@ -55,6 +55,9 @@ A high-performance Rust library for asset pricing and financial analysis, built 
   * **Efficient Frontier**
   * Active-set solver for convex quadratic programs with budget, target-return and box constraints
   * Sample mean/covariance estimation from a returns matrix with configurable annualization
+  * **Portfolio risk metrics**: annualized return/volatility, Sharpe ratio, historical VaR/CVaR and max drawdown
+  * **Risk contributions**: covariance-based per-asset variance risk shares
+  * **Heuristic cardinality pruning by tracking error** (`Markowitz::prune_by_tracking_error`)
 
 ### Model Diagnostics
 
@@ -205,6 +208,15 @@ assert!(capped.is_feasible(&constraints, 1e-8));
 
 // Estimate annualized moments from a T x N returns matrix (rows = dates)
 // let (mu_est, cov_est) = Markowitz::sample_mean_covariance(&returns, 252.0).unwrap();
+
+// Portfolio risk metrics from a periodic portfolio return series
+use frenchrs::PortfolioRisk;
+let risk = PortfolioRisk::from_returns(&portfolio_returns, 0.02, 252.0, 0.95).unwrap();
+let contributions = PortfolioRisk::risk_contributions(&tangency.weights, &cov).unwrap();
+
+// Heuristic cardinality pruning by tracking error (not an exact optimizer)
+let pruned = Markowitz::prune_by_tracking_error(&tangency.weights, &cov, 5, 0.01).unwrap();
+assert!(pruned.n_positions <= 5);
 ```
 
 ### APT (Arbitrage Pricing Theory) Example
@@ -507,9 +519,12 @@ Implemented:
 * ✅ Rolling betas with stability analysis (multi-asset)
 * ✅ Out-of-sample performance evaluation
 * ✅ Markowitz mean-variance portfolio optimization (min variance, max Sharpe, target return, efficient frontier, box constraints)
+* ✅ Portfolio risk metrics (historical VaR/CVaR, max drawdown, Sharpe, annualized volatility) and covariance risk contributions
+* ✅ Heuristic cardinality pruning by tracking error
 
 Planned:
-* [ ] Value-at-Risk (VaR) and Conditional VaR (CVaR)
+* [ ] Parametric VaR/CVaR variants and additional risk models
+* [ ] Exact cardinality-constrained portfolio optimization
 * [ ] Black-Litterman Model
 * [ ] Python Bindings (PyO3)
 * [ ] Support for irregular time series

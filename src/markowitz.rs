@@ -293,6 +293,75 @@ impl fmt::Display for MarkowitzResult {
     }
 }
 
+/// Result of heuristic cardinality pruning by tracking error.
+#[derive(Debug, Clone)]
+pub struct CardinalityPruningResult {
+    /// Pruned and renormalized weights.
+    pub weights: Array1<f64>,
+    /// Number of assets with positive weight.
+    pub n_positions: usize,
+    /// Annualized tracking error versus the input weights (in the same units
+    /// as the volatility of the covariance matrix).
+    pub tracking_error: f64,
+    /// Weight cutoff used for the selected candidate.
+    pub threshold: f64,
+    /// Maximum number of positions requested.
+    pub max_positions: usize,
+    /// Tracking-error target requested.
+    pub tracking_error_target: f64,
+    /// True when the selected candidate satisfies the tracking-error target.
+    pub meets_target: bool,
+    /// True when no threshold candidate met the target and the best fallback
+    /// (or a top-k fallback) was used.
+    pub used_fallback: bool,
+    /// Number of assets in the input portfolio.
+    pub n_assets: usize,
+}
+
+impl CardinalityPruningResult {
+    /// Exports the pruning summary and weights as CSV text.
+    pub fn to_csv_string(&self) -> String {
+        let mut csv = String::new();
+        csv.push_str("metric,value\n");
+        csv.push_str(&format!("n_assets,{}\n", self.n_assets));
+        csv.push_str(&format!("n_positions,{}\n", self.n_positions));
+        csv.push_str(&format!("max_positions,{}\n", self.max_positions));
+        csv.push_str(&format!(
+            "tracking_error_target,{:.8}\n",
+            self.tracking_error_target
+        ));
+        csv.push_str(&format!("tracking_error,{:.8}\n", self.tracking_error));
+        csv.push_str(&format!("threshold,{:.8}\n", self.threshold));
+        csv.push_str(&format!("meets_target,{}\n", self.meets_target));
+        csv.push_str(&format!("used_fallback,{}\n", self.used_fallback));
+        csv.push_str("asset,weight\n");
+        for (i, &w) in self.weights.iter().enumerate() {
+            csv.push_str(&format!("Asset{},{:.8}\n", i + 1, w));
+        }
+        csv
+    }
+}
+
+impl fmt::Display for CardinalityPruningResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "\n{}", "=".repeat(80))?;
+        writeln!(f, "CARDINALITY PRUNING BY TRACKING ERROR (HEURISTIC)")?;
+        writeln!(f, "{}", "=".repeat(80))?;
+        writeln!(f, "Assets: {}", self.n_assets)?;
+        writeln!(f, "Selected positions: {}", self.n_positions)?;
+        writeln!(f, "Max positions: {}", self.max_positions)?;
+        writeln!(
+            f,
+            "Tracking error: {:.6} (target {:.6}, meets target: {})",
+            self.tracking_error, self.tracking_error_target, self.meets_target
+        )?;
+        writeln!(f, "Weight threshold: {:.6}", self.threshold)?;
+        writeln!(f, "Used fallback: {}", self.used_fallback)?;
+        writeln!(f, "{}", "=".repeat(80))?;
+        Ok(())
+    }
+}
+
 /// Markowitz mean-variance portfolio optimization.
 pub struct Markowitz;
 
@@ -803,9 +872,178 @@ impl Markowitz {
         }
         Ok(frontier)
     }
+
+    /// Heuristic cardinality pruning by weight threshold and tracking error.
+    ///
+    /// Tries a ladder of weight cutoffs, zeroes weights below each cutoff,
+    /// renormalizes the remaining weights to sum to one, and evaluates the
+    /// tracking error against the original weights using `cov`. Among
+    /// candidates with at most `max_positions` positive positions it selects
+    /// the fewest positions satisfying `tracking_error_target` (or the
+    /// smallest tracking error fallback). This is a deterministic heuristic,
+    /// not an exact cardinality-constrained optimizer.
+    pub fn prune_by_tracking_error(
+        weights: &Array1<f64>,
+        cov: &Array2<f64>,
+        max_positions: usize,
+        tracking_error_target: f64,
+    ) -> Result<CardinalityPruningResult, GreenersError> {
+        let n_assets = validate_square_covariance(cov)?;
+        if weights.len() != n_assets {
+            return Err(GreenersError::ShapeMismatch(format!(
+                "Weights has {} elements but covariance is {}x{}",
+                weights.len(),
+                n_assets,
+                n_assets
+            )));
+        }
+        if weights.iter().any(|w| !w.is_finite()) {
+            return Err(GreenersError::InvalidOperation(
+                "Weights contain non-finite values".to_string(),
+            ));
+        }
+        if max_positions < 1 {
+            return Err(GreenersError::InvalidOperation(
+                "max_positions must be at least 1".to_string(),
+            ));
+        }
+        if !tracking_error_target.is_finite() || tracking_error_target < 0.0 {
+            return Err(GreenersError::InvalidOperation(
+                "tracking_error_target must be a finite non-negative number".to_string(),
+            ));
+        }
+        if weights.sum() <= 0.0 {
+            return Err(GreenersError::InvalidOperation(
+                "Portfolio weights must have a positive sum".to_string(),
+            ));
+        }
+
+        const THRESHOLDS: [f64; 17] = [
+            0.0, 0.001, 0.0025, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.075,
+            0.10, 0.15, 0.20, 0.30,
+        ];
+        let mut best: Option<(Array1<f64>, usize, f64, f64)> = None;
+        let mut fallback: Option<(Array1<f64>, usize, f64, f64)> = None;
+
+        for &threshold in &THRESHOLDS {
+            let mut tmp = Array1::zeros(n_assets);
+            let mut sum = 0.0;
+            let mut count = 0usize;
+            for i in 0..n_assets {
+                let w = weights[i];
+                if w >= threshold && w > 0.0 {
+                    tmp[i] = w;
+                    sum += w;
+                    count += 1;
+                }
+            }
+            if sum <= 0.0 || count > max_positions || count == 0 {
+                continue;
+            }
+            let candidate = &tmp / sum;
+            let mut diff = Array1::zeros(n_assets);
+            for i in 0..n_assets {
+                diff[i] = candidate[i] - weights[i];
+            }
+            let variance = portfolio_variance(&diff, cov);
+            let te = if variance > 0.0 { variance.sqrt() } else { 0.0 };
+            let is_better_fallback = fallback
+                .as_ref()
+                .is_none_or(|(_, _, best_te, _)| te < *best_te);
+            if is_better_fallback {
+                fallback = Some((candidate.clone(), count, te, threshold));
+            }
+            if te <= tracking_error_target + 1e-12 {
+                let is_better = match &best {
+                    None => true,
+                    Some((_, best_count, best_te, _)) => {
+                        count < *best_count || (count == *best_count && te < *best_te - 1e-15)
+                    }
+                };
+                if is_better {
+                    best = Some((candidate, count, te, threshold));
+                }
+            }
+        }
+
+        let selected = if let Some((w, count, te, threshold)) = best {
+            CardinalityPruningResult {
+                weights: w,
+                n_positions: count,
+                tracking_error: te,
+                threshold,
+                max_positions,
+                tracking_error_target,
+                meets_target: true,
+                used_fallback: false,
+                n_assets,
+            }
+        } else if let Some((w, count, te, threshold)) = fallback {
+            CardinalityPruningResult {
+                weights: w,
+                n_positions: count,
+                tracking_error: te,
+                threshold,
+                max_positions,
+                tracking_error_target,
+                meets_target: te <= tracking_error_target + 1e-12,
+                used_fallback: true,
+                n_assets,
+            }
+        } else {
+            // No threshold candidate respected max_positions; keep the top-k
+            // positive weights as a deterministic fallback.
+            let mut order: Vec<usize> = (0..n_assets).filter(|&i| weights[i] > 0.0).collect();
+            order.sort_by(|&a, &b| {
+                weights[b]
+                    .partial_cmp(&weights[a])
+                    .unwrap_or(Ordering::Equal)
+            });
+            let mut candidate = Array1::zeros(n_assets);
+            let mut sum = 0.0;
+            let mut count = 0usize;
+            for &idx in &order {
+                if count >= max_positions {
+                    break;
+                }
+                candidate[idx] = weights[idx];
+                sum += weights[idx];
+                count += 1;
+            }
+            if count == 0 || sum <= 0.0 {
+                return Err(GreenersError::InvalidOperation(
+                    "Could not prune weights to a positive portfolio".to_string(),
+                ));
+            }
+            candidate /= sum;
+            let mut diff = Array1::zeros(n_assets);
+            for i in 0..n_assets {
+                diff[i] = candidate[i] - weights[i];
+            }
+            let variance = portfolio_variance(&diff, cov);
+            let te = if variance > 0.0 { variance.sqrt() } else { 0.0 };
+            let threshold = order
+                .iter()
+                .take(count)
+                .map(|&idx| weights[idx])
+                .fold(f64::INFINITY, f64::min);
+            CardinalityPruningResult {
+                weights: candidate,
+                n_positions: count,
+                tracking_error: te,
+                threshold,
+                max_positions,
+                tracking_error_target,
+                meets_target: te <= tracking_error_target + 1e-12,
+                used_fallback: true,
+                n_assets,
+            }
+        };
+        Ok(selected)
+    }
 }
 
-fn validate_square_covariance(cov: &Array2<f64>) -> Result<usize, GreenersError> {
+pub(crate) fn validate_square_covariance(cov: &Array2<f64>) -> Result<usize, GreenersError> {
     let (rows, cols) = cov.dim();
     if rows == 0 || rows != cols {
         return Err(GreenersError::ShapeMismatch(format!(
