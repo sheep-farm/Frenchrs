@@ -3,7 +3,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021-orange.svg)](https://www.rust-lang.org)
-[![Version](https://img.shields.io/badge/version-0.1.3-blue.svg)](Cargo.toml)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](Cargo.toml)
 
 A high-performance Rust library for asset pricing and financial analysis, built on the robust econometric infrastructure of [Greeners](https://crates.io/crates/greeners).
 
@@ -145,7 +145,7 @@ Add the following to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-frenchrs = "0.1.3"
+frenchrs = "0.2.0"
 greeners = "1.4.3"
 ndarray = "0.17.1"
 ```
