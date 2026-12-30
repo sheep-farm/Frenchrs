@@ -61,11 +61,13 @@ pub mod hj_distance;
 pub mod ivol_tracking_multi;
 pub mod markowitz;
 pub mod oos_performance;
+pub mod portfolio_mechanics;
 pub mod portfolio_risk;
 pub mod residual_correlation;
 pub mod residual_diagnostics;
 pub mod risk_metrics;
 pub mod rolling_betas_multi;
+pub mod rolling_capm;
 
 // Main re-exports
 pub use apt::{APTResult, APT};
@@ -82,6 +84,7 @@ pub use markowitz::{CardinalityPruningResult, Markowitz, MarkowitzResult, Portfo
 pub use oos_performance::{
     OOSPerformance, OOSPerformanceAsset, OOSPerformanceRow, OOSSummaryStats,
 };
+pub use portfolio_mechanics::{PortfolioMechanics, PortfolioStep};
 pub use portfolio_risk::{PortfolioRisk, PortfolioRiskResult};
 pub use residual_correlation::{ResidualCorrSummary, ResidualCorrelation};
 pub use residual_diagnostics::{AssetDiagnostics, ResidualDiagnostics};
@@ -89,3 +92,4 @@ pub use risk_metrics::{IVOLAnalysis, TrackingErrorAnalysis};
 pub use rolling_betas_multi::{
     BetaStability, RollingBetasAsset, RollingBetasMulti, RollingBetasRow,
 };
+pub use rolling_capm::RollingCAPM;
